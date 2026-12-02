@@ -1,6 +1,8 @@
 [package]
 name = "kstd"
 license = "MIT"
+homepage = "https://kollyx.org"
+repository = "https://github.com/Kollyx/kstd"
 description = "The Kollyx Standard Library"
 authors = ["Kollyx", "Kremilly"]
 version = "0.1.1"
