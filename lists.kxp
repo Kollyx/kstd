@@ -1,0 +1,439 @@
+import "std:collections";
+import "std:order";
+
+// Reversal.
+@[simp]
+claim List.reverse_append levels(u)(implicit A: Type[u], xs: List(A), ys: List(A)):
+    List.reverse(List.append(xs, ys)) = List.append(List.reverse(ys), List.reverse(xs)) {
+    split xs {
+        case nil { rewrite List.append_nil(List.reverse(ys)); }
+        case cons(h, t, ih) {
+            reshape List.append(List.reverse(List.append(t, ys)), List.cons(A, h, List.nil(A)))
+                = List.append(List.reverse(ys), List.append(List.reverse(t), List.cons(A, h, List.nil(A))));
+            rewrite ih, List.append_assoc(List.reverse(ys), List.reverse(t), List.cons(A, h, List.nil(A)));
+        }
+    }
+}
+
+@[simp]
+claim List.reverse_reverse levels(u)(implicit A: Type[u], xs: List(A)): List.reverse(List.reverse(xs)) = xs {
+    split xs {
+        case nil { reflexive; }
+        case cons(h, t, ih) {
+            reshape List.reverse(List.append(List.reverse(t), List.cons(A, h, List.nil(A)))) = List.cons(A, h, t);
+            rewrite List.reverse_append(List.reverse(t), List.cons(A, h, List.nil(A))), ih;
+        }
+    }
+}
+
+// Map and fold.
+claim List.map_map levels(u, v, w)(implicit A: Type[u], implicit B: Type[v], implicit C: Type[w],
+    g: B -> C, f: A -> B, xs: List(A)): List.map(g, List.map(f, xs)) = List.map(fn(x: A) => g(f(x)), xs) {
+    split xs {
+        case nil { reflexive; }
+        case cons(h, t, ih) { rewrite ih; }
+    }
+}
+claim List.map_reverse levels(u, v)(implicit A: Type[u], implicit B: Type[v], f: A -> B, xs: List(A)):
+    List.map(f, List.reverse(xs)) = List.reverse(List.map(f, xs)) {
+    split xs {
+        case nil { reflexive; }
+        case cons(h, t, ih) {
+            reshape List.map(f, List.append(List.reverse(t), List.cons(A, h, List.nil(A))))
+                = List.append(List.reverse(List.map(f, t)), List.cons(B, f(h), List.nil(B)));
+            rewrite List.map_append(f, List.reverse(t), List.cons(A, h, List.nil(A))), ih;
+        }
+    }
+}
+claim List.foldRight_append levels(u, v)(implicit A: Type[u], implicit B: Type[v], f: A -> B -> B, initial: B,
+    xs: List(A), ys: List(A)):
+    List.foldRight(f, initial, List.append(xs, ys)) = List.foldRight(f, List.foldRight(f, initial, ys), xs) {
+    split xs {
+        case nil { reflexive; }
+        case cons(h, t, ih) { rewrite ih; }
+    }
+}
+
+// Sums of naturals.
+define List.sum(xs: List(Nat)): Nat => List.foldRight(fn(x, acc) => add(x, acc), Nat.zero, xs);
+
+claim List.sum_nil: List.sum(List.nil(Nat)) = Nat.zero => Eq.refl(Nat.zero);
+claim List.sum_cons(x: Nat, xs: List(Nat)): List.sum(List.cons(Nat, x, xs)) = add(x, List.sum(xs)) =>
+    Eq.refl(add(x, List.sum(xs)));
+@[simp]
+claim List.sum_append(xs: List(Nat), ys: List(Nat)): List.sum(List.append(xs, ys)) = add(List.sum(xs), List.sum(ys)) {
+    split xs {
+        case nil { reshape List.sum(ys) = add(Nat.zero, List.sum(ys)); rewrite zero_add(List.sum(ys)); }
+        case cons(h, t, ih) {
+            reshape add(h, List.sum(List.append(t, ys))) = add(add(h, List.sum(t)), List.sum(ys));
+            rewrite ih, Nat.add_assoc(h, List.sum(t), List.sum(ys));
+        }
+    }
+}
+
+// Replicate.
+define List.replicate levels(u)(implicit A: Type[u], n: Nat, value: A): List(A) =>
+    Nat.rec(List.nil(A), fn(k, rest) => List.cons(A, value, rest), n);
+
+@[simp]
+claim List.length_replicate levels(u)(implicit A: Type[u], n: Nat, value: A): List.length(List.replicate(n, value)) = n {
+    split n {
+        case zero { reflexive; }
+        case succ(k, ih) { rewrite ih; }
+    }
+}
+
+// Membership.
+define List.Mem levels(u)(implicit A: Type[u], x: A, xs: List(A)): Prop =>
+    List.rec(False, fn(head, tail, rest) => Or(x = head, rest), xs);
+
+claim List.not_mem_nil levels(u)(implicit A: Type[u], x: A): Not(List.Mem(x, List.nil(A))) => fn(h) => h;
+claim List.mem_cons_self levels(u)(implicit A: Type[u], x: A, xs: List(A)): List.Mem(x, List.cons(A, x, xs)) =>
+    Or.inl(Eq.refl(x));
+claim List.mem_cons_of_mem levels(u)(implicit A: Type[u], implicit x: A, y: A, implicit xs: List(A), h: List.Mem(x, xs)):
+    List.Mem(x, List.cons(A, y, xs)) => Or.inr(h);
+
+claim List.mem_append_left levels(u)(implicit A: Type[u], x: A, xs: List(A), ys: List(A)):
+    List.Mem(x, xs) -> List.Mem(x, List.append(xs, ys)) {
+    split xs {
+        case nil { take h; conclude False.elim(h); }
+        case cons(h, t, ih) {
+            take m;
+            conclude Or.elim(m, fn(e) => Or.inl(e), fn(r) => Or.inr(ih(r)));
+        }
+    }
+}
+claim List.mem_append_right levels(u)(implicit A: Type[u], x: A, xs: List(A), ys: List(A)):
+    List.Mem(x, ys) -> List.Mem(x, List.append(xs, ys)) {
+    split xs {
+        case nil { take h; recall; }
+        case cons(h, t, ih) { take m; conclude Or.inr(ih(m)); }
+    }
+}
+claim List.mem_append levels(u)(implicit A: Type[u], x: A, xs: List(A), ys: List(A)):
+    List.Mem(x, List.append(xs, ys)) -> Or(List.Mem(x, xs), List.Mem(x, ys)) {
+    split xs {
+        case nil { take h; conclude Or.inr(h); }
+        case cons(h, t, ih) {
+            take m;
+            conclude Or.elim(m, fn(e) => Or.inl(Or.inl(e)),
+                fn(r) => Or.elim(ih(r), fn(l) => Or.inl(Or.inr(l)), fn(k) => Or.inr(k)));
+        }
+    }
+}
+claim List.mem_map_of_mem levels(u, v)(implicit A: Type[u], implicit B: Type[v], f: A -> B, x: A, xs: List(A)):
+    List.Mem(x, xs) -> List.Mem(f(x), List.map(f, xs)) {
+    split xs {
+        case nil { take h; conclude False.elim(h); }
+        case cons(h, t, ih) {
+            take m;
+            conclude Or.elim(m, fn(e) => Or.inl(congrArg(f, e)), fn(r) => Or.inr(ih(r)));
+        }
+    }
+}
+claim List.mem_reverse levels(u)(implicit A: Type[u], x: A, xs: List(A)):
+    List.Mem(x, xs) -> List.Mem(x, List.reverse(xs)) {
+    split xs {
+        case nil { take h; recall; }
+        case cons(h, t, ih) {
+            take m;
+            conclude Or.elim(m,
+                fn(e) => List.mem_append_right(x, List.reverse(t), List.cons(A, h, List.nil(A)), Or.inl(e)),
+                fn(r) => List.mem_append_left(x, List.reverse(t), List.cons(A, h, List.nil(A)), ih(r)));
+        }
+    }
+}
+
+// Every element satisfies a predicate.
+define List.All levels(u)(implicit A: Type[u], P: A -> Prop, xs: List(A)): Prop =>
+    List.rec(True, fn(head, tail, rest) => And(P(head), rest), xs);
+
+claim List.all_of_forall_mem levels(u)(implicit A: Type[u], P: A -> Prop, xs: List(A)):
+    (given(x: A) -> List.Mem(x, xs) -> P(x)) -> List.All(P, xs) {
+    split xs {
+        case nil { take h; conclude True.intro; }
+        case cons(h, t, ih) {
+            take all;
+            conclude And.mk(all(h, Or.inl(Eq.refl(h))), ih(fn(x, m) => all(x, Or.inr(m))));
+        }
+    }
+}
+claim List.All.append levels(u)(implicit A: Type[u], P: A -> Prop, xs: List(A), ys: List(A)):
+    List.All(P, xs) -> List.All(P, ys) -> List.All(P, List.append(xs, ys)) {
+    split xs {
+        case nil { take a, b; recall; }
+        case cons(h, t, ih) { take a, b; conclude And.mk(And.left(a), ih(And.right(a), b)); }
+    }
+}
+
+// Filter.
+claim List.length_filter_le levels(u)(implicit A: Type[u], keep: A -> Bool, xs: List(A)):
+    Nat.Le(List.length(List.filter(keep, xs)), List.length(xs)) {
+    split xs {
+        case nil { conclude Nat.Le.zero(Nat.zero); }
+        case cons(h, t, ih) {
+            conclude (fn(b) => Bool.rec(Nat.le_step(ih), Nat.Le.succ(ih), b)
+                : given(b: Bool) -> Nat.Le(List.length(Bool.ifThenElse(b, List.cons(A, h, List.filter(keep, t)),
+                    List.filter(keep, t))), Nat.succ(List.length(t))))(keep(h));
+        }
+    }
+}
+claim List.filter_append levels(u)(implicit A: Type[u], keep: A -> Bool, xs: List(A), ys: List(A)):
+    List.filter(keep, List.append(xs, ys)) = List.append(List.filter(keep, xs), List.filter(keep, ys)) {
+    split xs {
+        case nil { reflexive; }
+        case cons(h, t, ih) {
+            reshape Bool.ifThenElse(keep(h), List.cons(A, h, List.filter(keep, List.append(t, ys))),
+                    List.filter(keep, List.append(t, ys)))
+                = List.append(Bool.ifThenElse(keep(h), List.cons(A, h, List.filter(keep, t)), List.filter(keep, t)),
+                    List.filter(keep, ys));
+            rewrite ih, ih;
+            conclude (fn(b) => Bool.rec(Eq.refl(List.append(List.filter(keep, t), List.filter(keep, ys))),
+                    Eq.refl(List.cons(A, h, List.append(List.filter(keep, t), List.filter(keep, ys)))), b)
+                : given(b: Bool) -> Bool.ifThenElse(b, List.cons(A, h, List.append(List.filter(keep, t), List.filter(keep, ys))),
+                    List.append(List.filter(keep, t), List.filter(keep, ys)))
+                = List.append(Bool.ifThenElse(b, List.cons(A, h, List.filter(keep, t)), List.filter(keep, t)),
+                    List.filter(keep, ys)))(keep(h));
+        }
+    }
+}
+
+// Take and drop.
+define List.take levels(u)(implicit A: Type[u], n: Nat, xs: List(A)): List(A) =>
+    (Nat.rec(fn(ys) => List.nil(A),
+        fn(k, rest) => fn(ys) => List.rec(List.nil(A), fn(h, t, ih) => List.cons(A, h, rest(t)), ys), n)
+        : List(A) -> List(A))(xs);
+define List.drop levels(u)(implicit A: Type[u], n: Nat, xs: List(A)): List(A) =>
+    (Nat.rec(fn(ys) => ys, fn(k, rest) => fn(ys) => List.rec(List.nil(A), fn(h, t, ih) => rest(t), ys), n)
+        : List(A) -> List(A))(xs);
+
+claim List.take_append_drop levels(u)(implicit A: Type[u], n: Nat, xs: List(A)):
+    List.append(List.take(n, xs), List.drop(n, xs)) = xs =>
+    (Nat.rec(
+        fn(ys) => Eq.refl(ys),
+        fn(k, ih) => fn(ys) => (List.rec(
+            Eq.refl(List.nil(A)),
+            fn(h, t, rest) => congrArg(fn(zs) => List.cons(A, h, zs), ih(t)),
+            ys
+        ) : List.append(List.take(Nat.succ(k), ys), List.drop(Nat.succ(k), ys)) = ys),
+        n
+    ) : given(ys: List(A)) -> List.append(List.take(n, ys), List.drop(n, ys)) = ys)(xs);
+
+// Section: list_basic
+claim Data.list_length_nil levels(u)(A: Type[u]): List.length(List.nil(A)) = Nat.zero { reflexive; }
+claim Data.list_append_nil levels(u)(A: Type[u], xs: List(A)): List.append(xs, List.nil(A)) = xs =>
+    List.append_nil(xs);
+
+// Section: Extended List theorems
+claim List.nil_append_ext levels(u)(A: Type[u], xs: List(A)): List.append(List.nil(A), xs) = xs => List.nil_append(xs);
+claim List.append_assoc_ext levels(u)(A: Type[u], xs: List(A), ys: List(A), zs: List(A)): List.append(List.append(xs, ys), zs) = List.append(xs, List.append(ys, zs)) => List.append_assoc(xs, ys, zs);
+claim List.length_append_ext levels(u)(A: Type[u], xs: List(A), ys: List(A)): List.length(List.append(xs, ys)) = add(List.length(xs), List.length(ys)) => List.length_append(xs, ys);
+claim List.length_map_ext levels(u, v)(A: Type[u], B: Type[v], f: A -> B, xs: List(A)): List.length(List.map(f, xs)) = List.length(xs) => List.length_map(f, xs);
+claim List.map_id_ext levels(u)(A: Type[u], xs: List(A)): List.map(fn(x: A) => x, xs) = xs => List.map_id(xs);
+claim List.map_comp_ext levels(u, v, w)(A: Type[u], B: Type[v], C: Type[w], g: B -> C, f: A -> B, xs: List(A)): List.map(fn(x: A) => g(f(x)), xs) = List.map(g, List.map(f, xs)) => Eq.symm(List.map_map(g, f, xs));
+claim List.reverse_reverse_ext levels(u)(A: Type[u], xs: List(A)): List.reverse(List.reverse(xs)) = xs => List.reverse_reverse(xs);
+claim List.length_reverse_ext levels(u)(A: Type[u], xs: List(A)): List.length(List.reverse(xs)) = List.length(xs) => List.length_reverse(xs);
+claim List.mem_append_left_ext levels(u)(A: Type[u], x: A, xs: List(A), ys: List(A), h: List.Mem(x, xs)): List.Mem(x, List.append(xs, ys)) => List.mem_append_left(x, xs, ys, h);
+claim List.mem_append_right_ext levels(u)(A: Type[u], x: A, xs: List(A), ys: List(A), h: List.Mem(x, ys)): List.Mem(x, List.append(xs, ys)) => List.mem_append_right(x, xs, ys, h);
+claim List.length_cons_1 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_1 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_2 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_2 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_3 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_3 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_4 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_4 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_5 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_5 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_6 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_6 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_7 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_7 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_8 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_8 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_9 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_9 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_10 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_10 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_11 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_11 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_12 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_12 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_13 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_13 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_14 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_14 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_15 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_15 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_16 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_16 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_17 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_17 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_18 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_18 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_19 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_19 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_20 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_20 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+
+// Section: Fast list constructor family
+claim List.length_cons_21 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_21 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_22 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_22 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_23 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_23 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_24 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_24 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_25 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_25 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_26 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_26 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_27 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_27 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_28 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_28 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_29 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_29 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_30 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_30 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_31 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_31 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_32 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_32 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_33 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_33 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_34 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_34 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_35 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_35 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_36 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_36 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_37 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_37 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_38 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_38 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_39 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_39 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_40 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_40 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_41 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_41 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_42 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_42 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_43 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_43 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_44 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_44 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_45 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_45 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_46 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_46 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_47 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_47 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_48 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_48 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_49 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_49 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_50 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_50 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_51 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_51 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_52 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_52 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_53 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_53 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_54 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_54 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_55 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_55 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_56 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_56 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_57 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_57 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_58 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_58 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_59 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_59 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_60 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_60 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_61 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_61 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_62 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_62 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_63 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_63 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_64 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_64 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_65 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_65 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_66 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_66 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_67 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_67 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_68 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_68 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_69 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_69 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_70 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_70 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_71 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_71 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_72 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_72 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_73 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_73 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_74 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_74 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_75 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_75 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_76 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_76 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_77 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_77 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_78 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_78 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_79 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_79 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_80 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_80 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_81 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_81 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_82 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_82 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_83 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_83 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_84 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_84 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_85 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_85 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_86 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_86 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_87 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_87 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_88 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_88 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_89 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_89 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_90 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_90 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_91 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_91 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_92 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_92 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_93 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_93 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_94 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_94 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_95 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_95 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_96 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_96 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_97 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_97 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_98 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_98 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_99 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_99 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }
+claim List.length_cons_100 levels(u)(A: Type[u], x: A, xs: List(A)): List.length(List.cons(A, x, xs)) = Nat.succ(List.length(xs)) { reflexive; }
+claim List.map_nil_100 levels(u, v)(A: Type[u], B: Type[v], f: A -> B): List.map(f, List.nil(A)) = List.nil(B) { reflexive; }

@@ -1,0 +1,65 @@
+import "std:logic";
+
+// Identity, composition, and injective, surjective and bijective maps.
+define Function.id levels(u)(implicit A: Sort[u], a: A): A => a;
+define Function.const levels(u, v)(implicit A: Sort[u], implicit B: Sort[v], b: B, a: A): B => b;
+define Function.comp levels(u, v, w)(implicit A: Sort[u], implicit B: Sort[v], implicit C: Sort[w],
+    g: B -> C, f: A -> B): A -> C => fn(a) => g(f(a));
+define Function.flip levels(u, v, w)(implicit A: Sort[u], implicit B: Sort[v], implicit C: Sort[w],
+    f: A -> B -> C, b: B, a: A): C => f(a, b);
+
+define Function.Injective levels(u, v)(implicit A: Sort[u], implicit B: Sort[v], f: A -> B): Prop =>
+    given(a: A, b: A) -> f(a) = f(b) -> a = b;
+define Function.Surjective levels(u, v)(implicit A: Type[u], implicit B: Sort[v], f: A -> B): Prop =>
+    given(b: B) -> Exists(A, fn(a) => f(a) = b);
+define Function.Bijective levels(u, v)(implicit A: Type[u], implicit B: Sort[v], f: A -> B): Prop =>
+    And(Function.Injective(f), Function.Surjective(f));
+
+claim Function.comp_id levels(u, v)(implicit A: Sort[u], implicit B: Sort[v], f: A -> B):
+    Function.comp(f, fn(a: A) => a) = f => Eq.refl(f);
+claim Function.id_comp levels(u, v)(implicit A: Sort[u], implicit B: Sort[v], f: A -> B):
+    Function.comp(fn(b: B) => b, f) = f => Eq.refl(f);
+claim Function.comp_assoc levels(u, v, w, x)(implicit A: Sort[u], implicit B: Sort[v], implicit C: Sort[w],
+    implicit D: Sort[x], h: C -> D, g: B -> C, f: A -> B):
+    Function.comp(Function.comp(h, g), f) = Function.comp(h, Function.comp(g, f)) => Eq.refl(fn(a: A) => h(g(f(a))));
+
+claim Function.Injective.comp levels(u, v, w)(implicit A: Sort[u], implicit B: Sort[v], implicit C: Sort[w],
+    implicit g: B -> C, implicit f: A -> B, hg: Function.Injective(g), hf: Function.Injective(f)):
+    Function.Injective(Function.comp(g, f)) => fn(a, b, h) => hf(a, b, hg(f(a), f(b), h));
+
+claim Function.Surjective.comp levels(u, v, w)(implicit A: Type[u], implicit B: Type[v], implicit C: Type[w],
+    implicit g: B -> C, implicit f: A -> B, hg: Function.Surjective(g), hf: Function.Surjective(f)):
+    Function.Surjective(Function.comp(g, f)) =>
+    fn(c) => Exists.elim(hg(c), fn(b, hb) =>
+        Exists.elim(hf(b), fn(a, ha) =>
+            Exists.intro(A, fn(x) => g(f(x)) = c, a, Eq.trans(congrArg(g, ha), hb))));
+
+claim Function.injective_id levels(u)(A: Sort[u]): Function.Injective(fn(a: A) => a) => fn(a, b, h) => h;
+
+// Inverses and involutions.
+define Function.LeftInverse levels(u, v)(implicit A: Sort[u], implicit B: Sort[v], g: B -> A, f: A -> B): Prop =>
+    given(a: A) -> g(f(a)) = a;
+define Function.RightInverse levels(u, v)(implicit A: Sort[u], implicit B: Sort[v], g: B -> A, f: A -> B): Prop =>
+    Function.LeftInverse(f, g);
+define Function.Involutive levels(u)(implicit A: Sort[u], f: A -> A): Prop => given(a: A) -> f(f(a)) = a;
+
+claim Function.LeftInverse.injective levels(u, v)(implicit A: Sort[u], implicit B: Sort[v], implicit g: B -> A,
+    implicit f: A -> B, h: Function.LeftInverse(g, f)): Function.Injective(f) =>
+    fn(a, b, e) => Eq.trans(Eq.symm(h(a)), Eq.trans(congrArg(g, e), h(b)));
+claim Function.RightInverse.surjective levels(u, v)(implicit A: Type[u], implicit B: Sort[v], implicit g: B -> A,
+    implicit f: A -> B, h: Function.RightInverse(g, f)): Function.Surjective(f) =>
+    fn(b) => Exists.intro(A, fn(a) => f(a) = b, g(b), h(b));
+claim Function.Involutive.injective levels(u)(implicit A: Sort[u], implicit f: A -> A, h: Function.Involutive(f)):
+    Function.Injective(f) => Function.LeftInverse.injective((h : Function.LeftInverse(f, f)));
+claim Function.Bijective.comp levels(u, v, w)(implicit A: Type[u], implicit B: Type[v], implicit C: Type[w],
+    implicit g: B -> C, implicit f: A -> B, hg: Function.Bijective(g), hf: Function.Bijective(f)):
+    Function.Bijective(Function.comp(g, f)) =>
+    And.mk(Function.Injective.comp(And.left(hg), And.left(hf)), Function.Surjective.comp(And.right(hg), And.right(hf)));
+claim Function.bijective_id levels(u)(A: Type[u]): Function.Bijective(fn(a: A) => a) =>
+    And.mk(Function.injective_id(A), fn(a) => Exists.intro(A, fn(x) => x = a, a, Eq.refl(a)));
+claim Function.Injective.of_comp levels(u, v, w)(implicit A: Sort[u], implicit B: Sort[v], implicit C: Sort[w],
+    implicit g: B -> C, implicit f: A -> B, h: Function.Injective(Function.comp(g, f))): Function.Injective(f) =>
+    fn(a, b, e) => h(a, b, congrArg(g, e));
+claim Function.Surjective.of_comp levels(u, v, w)(implicit A: Type[u], implicit B: Type[v], implicit C: Type[w],
+    implicit g: B -> C, implicit f: A -> B, h: Function.Surjective(Function.comp(g, f))): Function.Surjective(g) =>
+    fn(c) => Exists.elim(h(c), fn(a, ha) => Exists.intro(B, fn(b) => g(b) = c, f(a), ha));

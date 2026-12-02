@@ -1,0 +1,69 @@
+[package]
+name = "kstd"
+version = "0.1.0"
+
+[dependencies]
+
+[slices]
+core = [
+    "core.kxp",
+    "eq.kxp",
+    "logic.kxp",
+    "function.kxp",
+    "products.kxp",
+    "nat.kxp",
+    "arith.kxp",
+    "naturals.kxp",
+    "integers.kxp",
+    "rationals.kxp",
+    "collections.kxp",
+]
+logic = [
+    "eq.kxp",
+    "logic.kxp",
+    "classical.kxp",
+    "function.kxp",
+    "products.kxp",
+    "relations.kxp",
+    "wellfounded.kxp",
+    "quot.kxp",
+    "extensionality.kxp",
+    "decidable.kxp",
+]
+numbers = [
+    "nat.kxp",
+    "arith.kxp",
+    "naturals.kxp",
+    "bool.kxp",
+    "order.kxp",
+    "divisibility.kxp",
+    "integers.kxp",
+    "int_ring.kxp",
+    "rationals.kxp",
+    "rat_ring.kxp",
+    "rat_value.kxp",
+    "rat_metric.kxp",
+    "rat_bounds.kxp",
+]
+analysis = [
+    "real.kxp",
+    "real_ring.kxp",
+    "real_value.kxp",
+    "analysis.kxp",
+    "topology.kxp",
+]
+algebra = [
+    "algebra.kxp",
+    "groups.kxp",
+    "classes.kxp",
+    "ring.kxp",
+    "linalg.kxp",
+    "category.kxp",
+]
+collections = [
+    "collections.kxp",
+    "lists.kxp",
+    "sets.kxp",
+    "finsets.kxp",
+]
+all = ["all.kxp"]
