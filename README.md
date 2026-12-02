@@ -1,7 +1,5 @@
 <p align="center"><img src="https://i.imgur.com/foysFmr.png"></p>
 
-<p align="center"><h1>Kollyx Standard Library (<code>kstd</code>)</h1></p>
-
 The proof standard library for **Kollyx**, written in `.kxp` and checked by the native Kollyx proof kernel. Every `claim` and `define` in this repository is kernel-verified when loaded—nothing in the library is taken on faith outside the explicitly declared axioms.
 
 For the full module reference, dependency map, and checked examples, see [docs/index.md](docs/index.md).
