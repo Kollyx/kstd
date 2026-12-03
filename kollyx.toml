@@ -6,7 +6,7 @@ homepage = "https://kollyx.org"
 repository = "https://github.com/Kollyx/kstd"
 description = "The Kollyx Standard Library"
 authors = ["Kremilly"]
-version = "0.1.8"
+version = "0.1.9"
 
 [dependencies]
 
